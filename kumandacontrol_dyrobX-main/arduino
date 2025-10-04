@@ -1,0 +1,88 @@
+#include <Servo.h>
+
+// Motor PWM ve yön pinleri
+const int motor1PWM = 9;       // Sol motor PWM pini
+const int motor2PWM = 10;      // Sağ motor PWM pini
+const int motor1Dir = 8;       // Sol motor yön pini
+const int motor2Dir = 7;       // Sağ motor yön pini
+
+// Motor hız ve yön değişkenleri
+int motorSpeed1 = 0;           // Sol motor anlık hızı
+int motorSpeed2 = 0;           // Sağ motor anlık hızı
+int targetSpeed1 = 0;          // Sol motor hedef hızı
+int targetSpeed2 = 0;          // Sağ motor hedef hızı
+String motorDirection1 = "stop";
+String motorDirection2 = "stop";
+const int speedIncrement = 2;  // Hız kademesi (Düşük değer daha yavaş hızlanma/azalma sağlar)
+
+// Seri porttan gelen veriyi okuma değişkeni
+String incomingData = "";
+
+// Ayarların yapılması
+void setup() {
+  Serial.begin(115200);
+  pinMode(motor1PWM, OUTPUT);
+  pinMode(motor2PWM, OUTPUT);
+  pinMode(motor1Dir, OUTPUT);
+  pinMode(motor2Dir, OUTPUT);
+}
+
+void loop() {
+  // Seri porttan veri varsa oku
+  if (Serial.available() > 0) {
+    char received = Serial.read();
+    if (received == '\n') {
+      parseCommand(incomingData);
+      incomingData = "";
+    } else {
+      incomingData += received;
+    }
+  }
+ // Hedef hızlara ulaşmak için kademeli hız ayarlama
+  updateMotorSpeed(motorSpeed1, targetSpeed1);
+  updateMotorSpeed(motorSpeed2, targetSpeed2);
+
+  // Motorları kontrol et
+  controlMotors(motorSpeed1, motorDirection1, motor1PWM, motor1Dir);
+  controlMotors(motorSpeed2, motorDirection2, motor2PWM, motor2Dir);
+
+  delay(10);  // Kademeli hız geçişi için kısa gecikme
+}
+// Gelen komutu çözümleyerek motor hız ve yönlerini belirleyen işlev
+void parseCommand(String command) {
+  int firstComma = command.indexOf(',');
+  int secondComma = command.indexOf(',', firstComma + 1);
+  int thirdComma = command.indexOf(',', secondComma + 1);
+
+  // Sol motor verilerini ayarla
+  targetSpeed1 = command.substring(0, firstComma).toInt();
+  motorDirection1 = command.substring(firstComma + 1, secondComma);
+
+  // Sağ motor verilerini ayarla
+  targetSpeed2 = command.substring(secondComma + 1, thirdComma).toInt();
+  motorDirection2 = command.substring(thirdComma + 1);
+}
+
+// Kademeli hızlanma ve yavaşlama
+void updateMotorSpeed(int &currentSpeed, int targetSpeed) {
+  if (currentSpeed < targetSpeed) {
+    currentSpeed += speedIncrement;
+    if (currentSpeed > targetSpeed) currentSpeed = targetSpeed;  // Hedefi aşmamak için
+  } else if (currentSpeed > targetSpeed) {
+    currentSpeed -= speedIncrement;
+    if (currentSpeed < targetSpeed) currentSpeed = targetSpeed;  // Hedefin altına düşmemek için
+  }
+}
+
+// Motorları hız ve yön bilgilerine göre kontrol eden işlev
+void controlMotors(int speed, String direction, int pwmPin, int dirPin) {
+  if (direction == "counterclockwise") {
+    digitalWrite(dirPin, HIGH);      // Saat yönünün tersine
+    analogWrite(pwmPin, speed);
+  } else if (direction == "clockwise") {
+    digitalWrite(dirPin, LOW);       // Saat yönünde
+    analogWrite(pwmPin, speed);
+  } else {
+    analogWrite(pwmPin, 0);          // Motoru durdur
+  }
+}

@@ -1,0 +1,94 @@
+import evdev
+from evdev import InputDevice, categorize, ecodes
+import serial
+import time
+
+# Gamepad ve Arduino bağlantıları
+gamepad = InputDevice('/dev/input/event0')
+arduino = serial.Serial('/dev/ttyACM0', 115200, timeout=0.1)
+
+# Başlangıç hız ve yön değişkenleri
+target_speed1 = 0       # Sol motor hedef hızı
+target_speed2 = 0       # Sağ motor hedef hızı
+motor_direction1 = "stop"
+motor_direction2 = "stop"
+
+# Son gönderilen hız ve yön değişkenlerini tutar
+last_target_speed1 = 0
+last_target_speed2 = 0
+last_motor_direction1 = "stop"
+last_motor_direction2 = "stop"
+
+# Motor hızlarını ve yönlerini kontrol eden işlev
+def control_motors(target_speed1, motor_direction1, target_speed2, motor_direction2):
+    command = f'{target_speed1},{motor_direction1},{target_speed2},{motor_direction2}\n'
+    print(f'Gönderilen komut: {command}')  # Debugging için komutu yazdır
+    arduino.write(command.encode())
+    time.sleep(0.05)
+
+# Gamepad'den gelen verileri sürekli oku ve motor kontrolünü sağla
+for event in gamepad.read_loop():
+    if event.type == ecodes.EV_ABS:
+        # Y eksenindeki joystick hareketi için motor hız ve yönü
+        if event.code == ecodes.ABS_RY:  # Sağ joystick dikey ekseni (Y ekseni) //abs_R yazan sağ joystick kontrol edeiyor
+            normalized_value = event.value / 32768  # Joystick değerini -1 ile 1 arasında normalize et
+            if normalized_value < -0.1:  # -Y yönü (eşik değeri geçtiğinde)
+                motor_direction1 = "counterclockwise" //saat yönünün tersine
+                motor_direction2 = "clockwise" // saat yönünde
+                target_speed1 = 30
+                target_speed2 = 30
+            elif normalized_value > 0.1:  # +Y yönü (eşik değeri geçtiğinde)
+                motor_direction1 = "clockwise"
+                motor_direction2 = "counterclockwise"
+                target_speed1 = 30
+                target_speed2 = 30
+            else:
+                motor_direction1 = "stop"
+                motor_direction2 = "stop"
+                target_speed1 = 0
+                target_speed2 = 0
+
+        # X eksenindeki joystick hareketi için tek motor kontrolü
+        elif event.code == ecodes.ABS_X:  # Sol joystick yatay ekseni (X ekseni) //abs_   r olmayan sol joyistickiği kontrol ediyor
+            normalized_value = event.value / 32768  # Joystick değerini -1 ile 1 arasında normalize et
+            if normalized_value < -0.1:  # -X yönü (eşik değeri geçtiğinde)
+                motor_direction1 = "counterclockwise"
+                motor_direction2 = "stop"
+                target_speed1 = 30
+                target_speed2 = 0
+            elif normalized_value > 0.1:  # +X yönü (eşik değeri geçtiğinde)
+                motor_direction1 = "stop"
+                motor_direction2 = "clockwise"
+                target_speed1 = 0
+                target_speed2 = 30
+            else:
+                motor_direction1 = "stop"
+                motor_direction2 = "stop"
+                target_speed1 = 0
+                target_speed2 = 0
+
+        # Eğer hız veya yön değiştiyse komut gönder
+        if (target_speed1 != last_target_speed1 or 
+            target_speed2 != last_target_speed2 or 
+            motor_direction1 != last_motor_direction1 or 
+            motor_direction2 != last_motor_direction2):
+            control_motors(target_speed1, motor_direction1, target_speed2, motor_direction2)
+            # Son gönderilen değerleri güncelle
+            last_target_speed1 = target_speed1
+            last_target_speed2 = target_speed2
+            last_motor_direction1 = motor_direction1
+            last_motor_direction2 = motor_direction2
+   # A butonuna basıldığında motorları durdur
+    if event.type == ecodes.EV_KEY:
+        if event.code == ecodes.BTN_SOUTH and event.value == 1:  # A butonuna basıldığında
+            print("A butonuna basıldı!")
+            target_speed1 = 0
+            target_speed2 = 0
+            motor_direction1 = "stop"
+            motor_direction2 = "stop"
+            control_motors(target_speed1, motor_direction1, target_speed2, motor_direction2)
+            # Son gönderilen değerleri güncelle
+            last_target_speed1 = target_speed1
+            last_target_speed2 = target_speed2
+            last_motor_direction1 = motor_direction1
+            last_motor_direction2 = motor_direction2
